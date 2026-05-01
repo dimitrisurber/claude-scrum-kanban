@@ -48,8 +48,37 @@ choose() {
 backup() { [ -f "$1" ] && mv "$1" "$1.bak.$(date +%s)" || true; }
 
 # -------- preflight --------
-command -v gh >/dev/null 2>&1 || { red "gh CLI not found. Install: https://cli.github.com"; exit 1; }
-gh auth status >/dev/null 2>&1 || { red "gh not authenticated. Run: gh auth login"; exit 1; }
+if ! command -v gh >/dev/null 2>&1; then
+  red "gh CLI not found."
+  echo
+  echo "Install it first:"
+  echo "  macOS:   brew install gh"
+  echo "  Linux:   https://github.com/cli/cli/blob/trunk/docs/install_linux.md"
+  echo "  Windows: winget install --id GitHub.cli"
+  exit 1
+fi
+command -v jq >/dev/null 2>&1 || { red "jq not found. macOS: brew install jq  ·  Debian/Ubuntu: apt install jq"; exit 1; }
+command -v git >/dev/null 2>&1 || { red "git not found."; exit 1; }
+
+if ! gh auth status >/dev/null 2>&1; then
+  yellow "gh is not authenticated. Launching 'gh auth login' now..."
+  echo "  Tip: pick HTTPS, log in with a browser, and grant 'workflow' + 'project' scopes."
+  echo
+  if ! gh auth login; then
+    red "gh auth login failed. Re-run this script after you've signed in."
+    exit 1
+  fi
+  echo
+fi
+
+# Make sure the token has the scopes we need (project, workflow). Refresh if not.
+if ! gh auth status 2>&1 | grep -qE '\bproject\b'; then
+  yellow "gh token is missing the 'project' scope. Refreshing..."
+  gh auth refresh -h github.com -s project,workflow,repo,read:org || {
+    red "Could not refresh token. Run: gh auth refresh -s project,workflow,repo"
+    exit 1
+  }
+fi
 
 # -------- prompts --------
 clear
@@ -202,6 +231,39 @@ case "$DEV_AI" in
   *) dim "  · skipping dev AI setup (PO only)" ;;
 esac
 
+# -------- ensure the GitHub repo exists --------
+echo
+bold "Checking GitHub repo..."
+if gh repo view "$ORG/$REPO" >/dev/null 2>&1; then
+  green "  ✓ $ORG/$REPO already exists"
+else
+  yellow "  $ORG/$REPO does not exist."
+  read -r -p "  Create it now? [Y/n]: " mkrepo
+  if [[ "${mkrepo:-Y}" =~ ^[Yy]$ ]]; then
+    VIS=$(choose "  Visibility?" "private" "internal" "public")
+    # gh repo create accepts <owner>/<name>; works for both users and orgs.
+    if gh repo create "$ORG/$REPO" \
+        --"$VIS" \
+        --description "Tickets and wiki for $PROJECT_TITLE" \
+        --add-readme \
+        --enable-wiki=true \
+        --enable-issues=true >/dev/null; then
+      green "  ✓ created $ORG/$REPO ($VIS)"
+    else
+      red "  could not create $ORG/$REPO."
+      echo "  Common causes: org name typo, no permission to create in this org,"
+      echo "  or the name is taken. Fix and re-run setup.sh."
+      exit 1
+    fi
+  else
+    red "  Cannot continue without a repo. Aborting."
+    exit 1
+  fi
+fi
+
+# Make sure wikis + issues are on (in case the repo pre-existed with them off)
+gh repo edit "$ORG/$REPO" --enable-wiki=true --enable-issues=true >/dev/null 2>&1 || true
+
 # -------- bootstrap GitHub project --------
 echo
 bold "Creating GitHub Project..."
@@ -211,12 +273,27 @@ else
   yellow "  bootstrap.sh not executable. Run: chmod +x bootstrap.sh && ./bootstrap.sh $ORG $REPO \"$PROJECT_TITLE\""
 fi
 
+# -------- seed the wiki with the quickstart tutorial --------
+echo
+bold "Seeding wiki with quickstart..."
+if [ -x "./seed-wiki.sh" ] && [ -d "wiki" ]; then
+  if ./seed-wiki.sh "$ORG" "$REPO" "wiki"; then
+    :
+  else
+    yellow "  wiki seed failed. You can re-run later: ./seed-wiki.sh $ORG $REPO"
+    yellow "  If the wiki was never initialized, open https://github.com/$ORG/$REPO/wiki"
+    yellow "  and click 'Create the first page' once, then re-run."
+  fi
+else
+  yellow "  seed-wiki.sh or wiki/ missing — skipping wiki seed."
+fi
+
 echo
 green "Setup complete."
 bold "Next steps:"
 echo "  1. Open your terminal in this directory."
 echo "  2. Start your AI tool (e.g. \`claude\` or \`gemini\`)."
 echo "  3. Try: /shape <issue-number> on a real ticket."
-echo "  4. Show the team team-conventions.md."
+echo "  4. Send the team this link → https://github.com/$ORG/$REPO/wiki/Quickstart"
 echo
 dim "Re-run ./setup.sh anytime to reconfigure."

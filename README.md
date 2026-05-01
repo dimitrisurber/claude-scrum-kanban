@@ -10,7 +10,15 @@ cd claude-scrum-kanban
 ./setup.sh
 ```
 
-The wizard asks 8 questions (which AI tool, sprint cadence, reading-level target, time-box style, where to send standup digests, GitHub org/repo, project title), then writes the right config files for your stack and creates the GitHub Project.
+The wizard:
+1. Checks `gh` is installed and signed in (runs `gh auth login` for you if not).
+2. Asks 8 questions (AI tool, sprint cadence, reading-level target, time-box style, standup destination, GitHub org/repo, project title).
+3. Writes the right config files for your stack.
+4. **Creates the GitHub repo** if it doesn't exist (you pick public / internal / private).
+5. Creates the GitHub Project v2 with columns, fields, and labels.
+6. **Seeds the GitHub wiki** with an idiot-proof Quickstart for the team — `https://github.com/<org>/<repo>/wiki/Quickstart`.
+
+The wiki source lives in `wiki/` in this repo. Edit those files and re-run `./seed-wiki.sh <org> <repo>` to update the live wiki.
 
 ---
 

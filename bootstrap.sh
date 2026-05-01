@@ -17,6 +17,22 @@ CTX_FILE="${5:-.claude/CLAUDE.md}"
 command -v gh >/dev/null || { echo "gh required"; exit 1; }
 command -v jq >/dev/null || { echo "jq required"; exit 1; }
 
+if ! gh auth status >/dev/null 2>&1; then
+  echo "gh not authenticated. Run: gh auth login" >&2
+  exit 1
+fi
+
+# If the repo doesn't exist yet, create it so labels + wiki can be attached.
+if ! gh repo view "$ORG/$REPO" >/dev/null 2>&1; then
+  echo "Repo $ORG/$REPO not found — creating private repo with wiki + issues enabled..."
+  gh repo create "$ORG/$REPO" \
+    --private \
+    --description "Tickets and wiki for $TITLE" \
+    --add-readme \
+    --enable-wiki=true \
+    --enable-issues=true >/dev/null
+fi
+
 echo "Creating Project v2 '$TITLE' under $ORG..."
 PROJECT_NUMBER=$(gh project create --owner "$ORG" --title "$TITLE" --format json | jq -r '.number')
 PROJECT_ID=$(gh project view "$PROJECT_NUMBER" --owner "$ORG" --format json | jq -r '.id')
