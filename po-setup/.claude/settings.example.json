@@ -1,0 +1,27 @@
+{
+  "_comment": "Example Claude Code hooks for the PO. Copy to settings.json and edit.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "gh project item-list \"$PROJECT_NUMBER\" --owner \"$ORG\" --format json --limit 50 | jq '.items[] | select(.sprint!=null) | select(.sprint.title==(.sprint.title))'"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if echo \"$TOOL_INPUT\" | grep -q '^git commit'; then echo 'committed — remember to push and update the card'; fi"
+          }
+        ]
+      }
+    ]
+  }
+}
